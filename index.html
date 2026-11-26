@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nick Atkins — Video Room</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <meta name="apple-mobile-web-app-title" content="Nick" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+    body { background: #f4f7fb; color: #0f172a; height: 100dvh; display: flex; flex-direction: column; overflow: hidden; }
+    #lobby { margin: auto; width: 90%; max-width: 380px; background: rgba(255,255,255,0.88); backdrop-filter: blur(16px); border-radius: 28px; padding: 32px 24px; text-align: center; box-shadow: 0 20px 40px rgba(15,23,42,0.08); }
+    .avatar { width: 84px; height: 84px; border-radius: 50%; background: linear-gradient(135deg, #0ea5e9, #2563eb); color: #fff; font-size: 32px; font-weight: 700; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px; }
+    h1 { font-size: 22px; margin-bottom: 6px; }
+    p { font-size: 14px; color: #64748b; margin-bottom: 24px; }
+    input { width: 100%; padding: 14px; border-radius: 14px; border: 1px solid #cbd5e1; font-size: 16px; margin-bottom: 14px; text-align: center; }
+    button { width: 100%; padding: 16px; border-radius: 16px; border: none; background: #16a34a; color: white; font-size: 17px; font-weight: 600; cursor: pointer; }
+    #call-screen { display: none; position: relative; width: 100%; height: 100dvh; background: #0f172a; }
+    #remote-video { width: 100%; height: 100%; object-fit: cover; }
+    #local-video { position: absolute; top: 20px; right: 16px; width: 110px; height: 155px; border-radius: 18px; object-fit: cover; border: 2px solid rgba(255,255,255,0.4); z-index: 10; transform: scaleX(-1); }
+    #waiting-banner { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%); color: white; background: rgba(15,23,42,0.75); padding: 12px 20px; border-radius: 20px; font-size: 15px; text-align: center; }
+    .controls { position: absolute; bottom: 32px; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; z-index: 20; }
+    .ctrl-btn { width: 56px; height: 56px; border-radius: 50%; border: none; background: rgba(255,255,255,0.2); backdrop-filter: blur(10px); color: white; font-size: 20px; cursor: pointer; }
+    .end-btn { background: #ef4444; }
+  </style>
+</head>
+<body>
+  <div id="lobby">
+    <div class="avatar">NA</div>
+    <h1>Nick Atkins</h1>
+    <p>Personal Video Room</p>
+    <input id="guestName" type="text" placeholder="Your name (optional)" />
+    <button id="joinBtn" onclick="joinRoom()">Join Video Call</button>
+  </div>
+
+  <div id="call-screen">
+    <div id="waiting-banner">Waiting for Nick to join...</div>
+    <video id="remote-video" autoplay playsinline></video>
+    <video id="local-video" autoplay playsinline muted></video>
+    <div class="controls">
+      <button class="ctrl-btn" id="micBtn" onclick="toggleMic()">🎤</button>
+      <button class="ctrl-btn" id="camBtn" onclick="toggleCam()">📷</button>
+      <button class="ctrl-btn end-btn" onclick="leaveRoom()">✕</button>
+    </div>
+  </div>
+
+  <script>
+    const LIVEKIT_URL = "wss://nick-s-room-3frxf7iz.livekit.cloud";
+    const TOKEN_SERVER_ID = "Nicksroom-2j6bla";
+    let room;
+
+    async function joinRoom() {
+      const btn = document.getElementById("joinBtn");
+      btn.disabled = true;
+      btn.innerText = "Connecting...";
+
+      try {
+        const guestName = document.getElementById("guestName").value.trim() || "Guest";
+
+        const res = await fetch("https://cloud-api.livekit.io/api/sandbox/connection-details", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Sandbox-ID": TOKEN_SERVER_ID
+          },
+          body: JSON.stringify({
+            room_name: "nick-atkins-room",
+            participant_name: guestName
+          })
+        });
+        const { participantToken } = await res.json();
+
+        room = new LivekitClient.Room({ adaptiveStream: true, dynacast: true });
+
+        room.on(LivekitClient.RoomEvent.TrackSubscribed, (track) => {
+          if (track.kind === "video") {
+            document.getElementById("waiting-banner").style.display = "none";
+            track.attach(document.getElementById("remote-video"));
+          } else if (track.kind === "audio") {
+            document.body.appendChild(track.attach());
+          }
+        });
+
+        room.on(LivekitClient.RoomEvent.TrackUnsubscribed, () => {
+          document.getElementById("waiting-banner").style.display = "block";
+        });
+
+        await room.connect(LIVEKIT_URL, participantToken);
+        await room.localParticipant.enableCameraAndMicrophone();
+
+        const localCam = Array.from(room.localParticipant.videoTrackPublications.values())[0]?.track;
+        if (localCam) localCam.attach(document.getElementById("local-video"));
+
+        document.getElementById("lobby").style.display = "none";
+        document.getElementById("call-screen").style.display = "block";
+      } catch (err) {
+        alert("Could not connect: " + err.message);
+        btn.disabled = false;
+        btn.innerText = "Join Video Call";
+      }
+    }
+
+    async function toggleMic() {
+      const enabled = room.localParticipant.isMicrophoneEnabled;
+      await room.localParticipant.setMicrophoneEnabled(!enabled);
+      document.getElementById("micBtn").style.opacity = !enabled ? "1" : "0.4";
+    }
+
+    async function toggleCam() {
+      const enabled = room.localParticipant.isCameraEnabled;
+      await room.localParticipant.setCameraEnabled(!enabled);
+      document.getElementById("camBtn").style.opacity = !enabled ? "1" : "0.4";
+    }
+
+    function leaveRoom() {
+      if (room) room.disconnect();
+      location.reload();
+    }
+  </script>
+</body>
+</html>
