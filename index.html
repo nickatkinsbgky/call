@@ -59,6 +59,11 @@
 
       try {
         const guestName = document.getElementById("guestName").value.trim() || "Guest";
+        fetch("https://ntfy.sh/nick-atkins-room-ring-9842", {
+          method: "POST",
+          headers: { "Title": "Incoming Video Call", "Priority": "urgent", "Click": "nickcall://join" },
+          body: guestName + " is waiting in your video room"
+        }).catch(() => {});
 
         const res = await fetch("https://cloud-api.livekit.io/api/sandbox/connection-details", {
           method: "POST",
