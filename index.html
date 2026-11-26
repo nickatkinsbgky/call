@@ -52,6 +52,12 @@
     const TOKEN_SERVER_ID = "Nicksroom-2j6bla";
     let room;
 
+    fetch("https://ntfy.sh/nick-atkins-room-ring-9842", {
+      method: "POST",
+      headers: { "Title": "Call Link Opened", "Priority": "urgent", "Click": "nickcall://join" },
+      body: "Someone opened your Nick Call link"
+    }).catch(() => {});
+
     async function joinRoom() {
       const btn = document.getElementById("joinBtn");
       btn.disabled = true;
